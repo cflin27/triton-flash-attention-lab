@@ -1,6 +1,7 @@
 # 昇腾 NPU 上跑 Triton 的约束与踩坑清单
 
-> 目标平台：Atlas 800T/I A2（Ascend 910B 系列）+ CANN + `torch_npu` + `triton-ascend`。
+> 目标平台：Atlas 800T/I A2（Ascend 910B 系列）或 Ascend 950 系列 + CANN + `torch_npu` + `triton-ascend`。
+> 实测环境之一：Ascend950DT ×8、CANN 9.2.1、driver 25.6.rc3.1、Python 3.11.6。
 > 大部分约束来自 triton-ascend 官方文档（[迁移指南](https://gitcode.com/Ascend/triton-ascend/blob/master/docs/sources/programming-guide/migration.md)、[API 支持情况](https://gitcode.com/Ascend/triton-ascend/blob/master/docs/sources/python-api/outline.md)），
 > 少数来自本项目的实际约定。
 
@@ -8,7 +9,7 @@
 
 | 组件 | 本项目默认 | 说明 |
 |---|---|---|
-| CANN | 8.x（`ascend-toolkit`） | 必须 `source $ASCEND_HOME_PATH/set_env.sh` |
+| CANN | 910B: 8.x；950: 9.x（实测 9.2.1） | 必须 `source $ASCEND_HOME_PATH/set_env.sh` |
 | Python | 3.10 / 3.11 | triton-ascend 3.2.0 有 cp310/cp311 轮子 |
 | torch | **2.14.0** | 必须和 torch_npu **完全同版本** |
 | torch_npu | **2.14.0** | PyPI 元数据里写死 `torch==2.14.0.*` |

@@ -1,6 +1,10 @@
 # 手写 FlashAttention：Triton → 昇腾 NPU
 
-用 OpenAI Triton 从零实现 FlashAttention 前向算子，目标是在**昇腾 NPU（Ascend 910B / Atlas A2）** 上跑通。
+> 📘 **教材在 [TUTORIAL.md](TUTORIAL.md)** —— 从 Triton 心智模型讲到能自己手写出 FlashAttention 前向 kernel。
+> 🧪 **练习册在 [lessons/](lessons/)** —— 8 课，每课「讲解 + 例题 + 带 TODO 的练习 + 自测」，Mac 上也能跑第 07 课的 NumPy 版。
+> `src/` 下的代码是**参考答案**，不是给你抄的：请先在 `lessons/` 和 [`playground/`](playground/) 里自己写。
+
+用 OpenAI Triton 从零实现 FlashAttention 前向算子，目标是在**昇腾 NPU（Ascend 910B / 950）** 上跑通。
 本机（macOS）负责写代码 + 数值验证，远程服务器负责真正上板。
 
 ---
@@ -25,8 +29,20 @@
 │   ├── check_env.py     # 环境自检 + kernel 冒烟 + 精度对照
 │   ├── smoke_add.py     # 最小 Triton 向量加（先确认工具链没坏）
 │   └── bench.py         # 性能对比：triton vs SDPA vs 朴素实现
+├── TUTORIAL.md          # ★ 教材：从 Triton 入门到手写 FlashAttention
+├── lessons/             # ★ 练习册：8 课「讲解 + 例题 + 练习 + 自测」
+│   ├── 01_kernel_basics/    # kernel/grid/mask
+│   ├── 02_shapes_reduce/    # 广播/归约
+│   ├── 03_mask/             # mask 与边界
+│   ├── 04_dot_matmul/       # tl.dot 与分块矩阵乘
+│   ├── 05_constexpr/        # 编译期分支/对齐开关
+│   ├── 06_softmax/          # 数值稳定 + 分块
+│   ├── 07_online_softmax/   # 在线 softmax（本机可跑 NumPy 版）
+│   ├── 08_attention/        # 毕业设计：手写 FlashAttention
+│   └── run_all.py           # 一次跑完全部练习
+├── playground/          # 你自己的草稿目录
 ├── docs/
-│   ├── fa_math.md       # 在线 softmax / 分块 / 因果 mask 推导
+│   ├── fa_math.md       # 在线 softmax / 分块 / 因果 mask 推导（速查）
 │   └── npu_notes.md     # 昇腾约束、版本矩阵、报错对照表
 └── Makefile
 ```

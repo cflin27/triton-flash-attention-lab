@@ -32,3 +32,8 @@ src = ["src", "tests", "scripts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+# 课程里的练习骨架故意留着未使用的中间变量和 E402（先插 sys.path 再 import），
+# 这些在教材语境下是"提示"，不是 bug。
+[tool.ruff.lint.per-file-ignores]
+"lessons/**" = ["E402", "F841", "F821", "B007", "E741"]
