@@ -2,6 +2,8 @@
 
 > 目标：**先把手感练出来，再写 FlashAttention**。
 > 每一课都是「讲解 → 例题 → 练习 → 自测」，总时长约 6–8 小时。
+>
+> ✅ 全部 8 课已在 **Ascend950DT** 上用 `triton 3.6.0` 跑通（参考答案 8/8 PASS）。
 
 ## 怎么用
 
@@ -15,7 +17,11 @@ lessons/01_kernel_basics/
 ```
 
 ```bash
-source scripts/npu_env.sh          # NPU 机器上：CANN 环境 + venv
+# 有 Ascend 容器镜像的机器（推荐，见 scripts/run_in_container.sh）：
+bash scripts/run_in_container.sh python3 lessons/run_all.py
+
+# 裸机（自己装好 torch_npu + triton-ascend）：
+source scripts/npu_env.sh
 python lessons/01_kernel_basics/example.py
 python lessons/01_kernel_basics/exercise.py     # 你的目标：全 PASS
 python lessons/run_all.py                       # 一次跑完全部练习

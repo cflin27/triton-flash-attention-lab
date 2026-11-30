@@ -49,8 +49,9 @@ except Exception:  # noqa: BLE001 - macOS 上没有 triton
     tl = None
 
 
-# 用「很大的负数」而不是 -inf：参与 exp 时等价于 0，且不产生 nan/inf。
-NEG_INF = -1.0e6
+# 说明：mask 用「很大的负数」而不是 -inf —— exp(-1e6 - m) 下溢成 0，
+# 且不会出现 -inf - -inf = nan。这里直接内联字面量，因为 Triton 不允许
+# kernel 访问普通的模块级全局变量（3.6 起会直接编译报错）。
 
 
 if HAS_TRITON:
@@ -120,10 +121,10 @@ if HAS_TRITON:
 
             # 因果 mask：第 i 行只能看 j <= i
             if CAUSAL:
-                qk = tl.where(offs_m[:, None] >= n_offs[None, :], qk, NEG_INF)
+                qk = tl.where(offs_m[:, None] >= n_offs[None, :], qk, -1.0e6)
             # 尾块越界列（N 不能整除 BLOCK_N 时）
             if not EVEN_N:
-                qk = tl.where(n_offs[None, :] < N_CTX, qk, NEG_INF)
+                qk = tl.where(n_offs[None, :] < N_CTX, qk, -1.0e6)
 
             # ---- 在线 softmax 更新（核心，只有这 6 行）----
             m_ij = tl.maximum(m_i, tl.max(qk, 1))  # 新的行最大值

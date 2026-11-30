@@ -78,7 +78,21 @@ $ make test
 
 ---
 
-## 2. 远程 NPU：三步
+## 2. 远程 NPU
+
+**推荐：容器里跑**（机器上已有 Ascend 镜像，自带对齐好的 torch/torch_npu/triton）：
+
+```bash
+bash scripts/run_in_container.sh                              # 起容器 fa-learn
+bash scripts/run_in_container.sh python3 lessons/run_all.py --sol
+bash scripts/run_in_container.sh python3 -m pytest tests/ -q
+```
+
+原理就是抄机器上 `/root/docker.sh` 的启动方式：`--privileged` + `--device=/dev/davinciN`
++ 挂 `/usr/local/Ascend/driver`、`/usr/local/Ascend/firmware`、`/etc/ascend_install.info`。
+（少了 `--privileged`，容器里 `torch.npu.is_available()` 会是 False。）
+
+**或者：裸机三步**（需要自己对齐 torch_npu 版本）
 
 ```bash
 # 0) 把仓库弄到服务器：git clone / rsync -avz . user@host:~/flash-attn-lab
@@ -142,10 +156,14 @@ acc   = tl.dot(p.to(v.dtype), v, acc)            # 累加 P_ij @ V_j
 
 | 项 | 状态 |
 |---|---|
-| 本机测试（参考实现 + NumPy 分块版，40 项） | ✅ 全通过 |
-| Triton kernel 算法逻辑 | ✅ 由 NumPy 孪生实现 + 测试覆盖（分块边界/因果/非整除 N/数值稳定） |
-| Triton kernel 在真实 NPU 上编译 + 精度 | ⏳ 待远程验证（`pytest tests/test_triton_fa.py -v`） |
-| 性能数据（TFLOPS / 相对 SDPA） | ⏳ 待远程测（`python scripts/bench.py`） |
+| 本机测试（参考实现 + NumPy 分块版，40 项） | ✅ 全通过（macOS CPU） |
+| Triton kernel 在真实 NPU 上 | ✅ **12/12 通过**（Ascend950DT，fp16/bf16 × 因果/非因果 × 非整除 N） |
+| 8 课练习的参考答案 | ✅ **8/8 全通过**（同一台 NPU） |
+| 性能（bf16，单卡，BLOCK 128×64） | 非因果 N=2048：**66 TFLOPS / 0.129 ms**；因果 N=2048：45 TFLOPS / 0.095 ms；比朴素实现快 5–6× |
+
+实测环境（容器内）：`torch 2.10.0` + `torch_npu 2.10.0.post7` + `triton 3.6.0`（triton-ascend）
++ CANN 9.2.1，宿主 Ascend950DT ×8，每卡 56 个 AI Core。宿主机**不要**直接 pip 装 torch_npu，
+版本很难对齐；用容器跑：见下方「远程 NPU」。
 
 ---
 

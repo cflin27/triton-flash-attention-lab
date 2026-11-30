@@ -2,6 +2,12 @@
 
 > 目标平台：Atlas 800T/I A2（Ascend 910B 系列）或 Ascend 950 系列 + CANN + `torch_npu` + `triton-ascend`。
 > 实测环境之一：Ascend950DT ×8、CANN 9.2.1、driver 25.6.rc3.1、Python 3.11.6。
+>
+> **实测可用的完整栈（推荐）**：官方 Ascend 容器镜像
+> `quay.io/ascend/vllm-omni:nightly-20261127-94c2906-a5`
+> → `torch 2.10.0` + `torch_npu 2.10.0.post7` + `triton 3.6.0`（triton-ascend）+ CANN 9.3.0。
+> 宿主机裸装 `torch_npu==2.14.0` 在 CANN 9.2.1 / 950 上 `import` 会段错误。
+> 容器启动方式见 `scripts/run_in_container.sh`（关键是 `--privileged` + 设备挂载）。
 > 大部分约束来自 triton-ascend 官方文档（[迁移指南](https://gitcode.com/Ascend/triton-ascend/blob/master/docs/sources/programming-guide/migration.md)、[API 支持情况](https://gitcode.com/Ascend/triton-ascend/blob/master/docs/sources/python-api/outline.md)），
 > 少数来自本项目的实际约定。
 
@@ -45,6 +51,7 @@ pip list | grep -iE "triton|torch"
 | `libascendcl.so: cannot open shared object file` | `LD_LIBRARY_PATH` 没设 | 同上 |
 | `IR转换失败 / unsupported op` | 用了 triton-ascend 没实现的 API | 换等价写法；本项目只用 `arange/load/store/dot/trans/where/max/sum/exp/log` 这类基础算子 |
 | 结果出现 `nan` | 真用了 `-inf` 做 mask，`-inf - -inf = nan` | 用 `-1e6` 之类的有限负数（本项目已这么做） |
+| `Cannot access global variable ... from within @jit'ed function` | kernel 引用了普通模块级常量（Triton 3.6 起报错） | 内联字面量，或写成 `NEG_INF = tl.constexpr(-1.0e6)` |
 | 首次运行特别慢（几十秒） | 正在编译 kernel | 正常；设 `TRITON_CACHE_DIR` 让缓存持久化 |
 | `torch.npu` 不存在 | `torch_npu` 没 import | 先 `import torch_npu` 再访问 `torch.npu` |
 

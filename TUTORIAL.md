@@ -28,12 +28,12 @@
 
 ### 0.1 你需要的背景
 
-| 需要 | 到什么程度 |
-|---|---|
-| PyTorch | 会写 `x @ y`、`softmax`、`x[:, None]` 广播 |
-| 线性代数 | 矩阵乘、转置、softmax 的定义 |
-| CUDA | **不需要**。Triton 的设计目标就是让你不写 CUDA |
-| 硬件 | 知道 GPU/NPU 有"片上高速缓存"和"片外显存"即可 |
+| 需要     | 到什么程度                                           |
+| -------- | ---------------------------------------------------- |
+| PyTorch  | 会写 `x @ y`、`softmax`、`x[:, None]` 广播     |
+| 线性代数 | 矩阵乘、转置、softmax 的定义                         |
+| CUDA     | **不需要**。Triton 的设计目标就是让你不写 CUDA |
+| 硬件     | 知道 GPU/NPU 有"片上高速缓存"和"片外显存"即可        |
 
 ### 0.2 学习路径
 
@@ -61,6 +61,10 @@ python scripts/check_env.py
 **远程 NPU 服务器**（昇腾 910B/950 + CANN）：
 
 ```bash
+# 推荐：在 Ascend 容器里跑（镜像自带对齐好的 torch/torch_npu/triton）
+bash scripts/run_in_container.sh python3 lessons/run_all.py
+
+# 或裸机（自己装好 torch_npu + triton-ascend）
 cd ~/fa-lab                       # 代码所在目录
 source scripts/npu_env.sh         # CANN 环境变量 + venv + PYTHONPATH
 python scripts/check_env.py       # 自检：NPU 可见、triton 版本、kernel 冒烟
@@ -91,13 +95,13 @@ python scripts/bench.py --causal  # 性能
 
 ### 1.2 和 CUDA 的对比
 
-| 维度 | CUDA | Triton |
-|---|---|---|
-| 你写的并行单元 | 一个 thread（或一个 warp 的 lane） | 一个 **program instance**（处理一个 tile/block） |
-| 内存层次 | 手动 `__shared__`、手动 `__syncthreads()` | 不用管；编译器自动分配片上内存、自动同步 |
-| 向量化 | 手写 `float4` / 手算 index | `tl.load` 一个 tile，编译器自动向量化 |
-| 矩阵乘 | 手写 MMA / 调 CUTLASS | `tl.dot(a, b)` |
-| 适合 | 极致榨干硬件、特殊指令 | 80% 的算子，开发效率高一个数量级 |
+| 维度           | CUDA                                          | Triton                                                 |
+| -------------- | --------------------------------------------- | ------------------------------------------------------ |
+| 你写的并行单元 | 一个 thread（或一个 warp 的 lane）            | 一个 **program instance**（处理一个 tile/block） |
+| 内存层次       | 手动 `__shared__`、手动 `__syncthreads()` | 不用管；编译器自动分配片上内存、自动同步               |
+| 向量化         | 手写 `float4` / 手算 index                  | `tl.load` 一个 tile，编译器自动向量化                |
+| 矩阵乘         | 手写 MMA / 调 CUTLASS                         | `tl.dot(a, b)`                                       |
+| 适合           | 极致榨干硬件、特殊指令                        | 80% 的算子，开发效率高一个数量级                       |
 
 ### 1.3 三个必须建立的直觉
 
@@ -107,6 +111,7 @@ python scripts/bench.py --causal  # 性能
 offs = tl.arange(0, 128)          # shape (128,)  —— 一个长度 128 的块
 x = tl.load(ptr + offs)           # 一次读 128 个数（编译器会向量化成几条指令）
 ```
+
 在 CUDA 里这需要 `if (tid < 128) x[tid] = ...`；在 Triton 里 128 个元素**同时**被读入，
 后续所有运算都是这 128 个元素一起算。
 
@@ -116,6 +121,7 @@ x = tl.load(ptr + offs)           # 一次读 128 个数（编译器会向量化
 kernel[(M, N)](...)      # 启动 M*N 个 program instance
 pid = tl.program_id(0)   # 每个实例拿到自己的编号
 ```
+
 每个 program 内部是**串行**的（一个 for 循环就是顺序执行），
 program 之间是**并行**的、互相看不见对方的数据（除非用 `tl.atomic_*`）。
 
@@ -198,11 +204,11 @@ rows[:, None] * stride + cols[None, :] # (BLOCK_M, BLOCK_N) —— 广播
 
 常用构造：
 
-| 写法 | 含义 |
-|---|---|
-| `tl.zeros([M, N], dtype=tl.float32)` | 全 0 |
-| `tl.full([M], float("-inf"), tl.float32)` | 全 -inf |
-| `tl.arange(0, N)` | `[0, 1, ..., N-1]`，**N 必须是 2 的幂** |
+| 写法                                        | 含义                                            |
+| ------------------------------------------- | ----------------------------------------------- |
+| `tl.zeros([M, N], dtype=tl.float32)`      | 全 0                                            |
+| `tl.full([M], float("-inf"), tl.float32)` | 全 -inf                                         |
+| `tl.arange(0, N)`                         | `[0, 1, ..., N-1]`，**N 必须是 2 的幂** |
 
 ### 2.3 指针与访存
 
@@ -216,11 +222,11 @@ q = tl.load(q_ptrs, mask=..., other=0.0)
 
 `tl.load` / `tl.store` 的参数：
 
-| 参数 | 作用 |
-|---|---|
-| `mask=` | 布尔张量，False 的位置不访问（防越界） |
-| `other=` | mask 为 False 时填入的值（常用 `0.0`） |
-| `cache_modifier=` | `".cg"` / `".ca"` 等，进阶优化用的 |
+| 参数                | 作用                                     |
+| ------------------- | ---------------------------------------- |
+| `mask=`           | 布尔张量，False 的位置不访问（防越界）   |
+| `other=`          | mask 为 False 时填入的值（常用 `0.0`） |
+| `cache_modifier=` | `".cg"` / `".ca"` 等，进阶优化用的   |
 
 **为什么必须显式传 stride？** 因为 Triton 的 kernel 只拿到裸指针，不知道张量形状。
 这也是为什么大部分 kernel 要求输入 `contiguous()`——非连续张量的 stride 会很怪，性能差。
@@ -265,12 +271,12 @@ acc = tl.dot(a, b, acc)       # 累加形式：acc += a @ b，省一次读写
 
 对应硬件：NVIDIA 的 Tensor Core / 昇腾的 **Cube 单元**。约束（很重要）：
 
-| 约束 | NVIDIA | 昇腾 |
-|---|---|---|
-| M、N、K 最小值 | 16 | 16 |
-| 对齐 | 建议 16 的倍数 | **必须 16 的倍数** |
-| 输入 dtype | fp16/bf16（也可 tf32/fp8） | **只能 fp16/bf16** |
-| 累加 dtype | fp32 | fp32 |
+| 约束           | NVIDIA                     | 昇腾                     |
+| -------------- | -------------------------- | ------------------------ |
+| M、N、K 最小值 | 16                         | 16                       |
+| 对齐           | 建议 16 的倍数             | **必须 16 的倍数** |
+| 输入 dtype     | fp16/bf16（也可 tf32/fp8） | **只能 fp16/bf16** |
+| 累加 dtype     | fp32                       | fp32                     |
 
 所以你会看到所有 FlashAttention 实现里都有 `p.to(v.dtype)`：
 softmax 的权重是 fp32 算出来的，进 `tl.dot` 前必须转回 fp16/bf16。
@@ -283,11 +289,11 @@ def k(x_ptr, n, BLOCK: tl.constexpr, CAUSAL: tl.constexpr):
     ...
 ```
 
-| 类型 | 何时确定 | 影响 |
-|---|---|---|
-| `n` | 运行时 | 一份二进制，任意 n 都能跑 |
-| `BLOCK` | 编译期 | 每个取值编译一份；编译器能据此展开循环、规划片上内存 |
-| `CAUSAL` | 编译期 | 可以写 `if CAUSAL:` 做**静态分支**，不会生成运行时判断 |
+| 类型       | 何时确定 | 影响                                                           |
+| ---------- | -------- | -------------------------------------------------------------- |
+| `n`      | 运行时   | 一份二进制，任意 n 都能跑                                      |
+| `BLOCK`  | 编译期   | 每个取值编译一份；编译器能据此展开循环、规划片上内存           |
+| `CAUSAL` | 编译期   | 可以写 `if CAUSAL:` 做**静态分支**，不会生成运行时判断 |
 
 经验法则：**形状相关的参数用 constexpr，数据相关的用运行时**。
 但注意：序列长度 `N_CTX` 如果做成 constexpr，换序列长度就要重新编译（几十秒）。
@@ -338,13 +344,13 @@ p  = tl.exp(qk - m[:, None])    # -inf - (-inf) = nan  ← 整行污染
 
 ### 2.10 调试与验证
 
-| 手段 | 用法 | 局限 |
-|---|---|---|
-| 数值对照 | 和 PyTorch 参考实现 `assert_close` | 最可靠，必做 |
-| 打印 | kernel 里 `print(x)`（interpreter 模式） | 慢，且只在 interpreter 下有输出 |
-| `TRITON_INTERPRET=1` | 用 NumPy 逐条解释执行 kernel | **不支持动态循环上界**，FlashAttention 跑不了 |
-| 编译缓存 | `TRITON_CACHE_DIR=...` | 排查"是不是没重新编译" |
-| `nvidia-smi` / `npu-smi` | 看 kernel 有没有真的在跑 | 只能看占用 |
+| 手段                         | 用法                                       | 局限                                                |
+| ---------------------------- | ------------------------------------------ | --------------------------------------------------- |
+| 数值对照                     | 和 PyTorch 参考实现 `assert_close`       | 最可靠，必做                                        |
+| 打印                         | kernel 里 `print(x)`（interpreter 模式） | 慢，且只在 interpreter 下有输出                     |
+| `TRITON_INTERPRET=1`       | 用 NumPy 逐条解释执行 kernel               | **不支持动态循环上界**，FlashAttention 跑不了 |
+| 编译缓存                     | `TRITON_CACHE_DIR=...`                   | 排查"是不是没重新编译"                              |
+| `nvidia-smi` / `npu-smi` | 看 kernel 有没有真的在跑                   | 只能看占用                                          |
 
 > **本教材推荐的调试顺序**：先用 NumPy 写一遍算法（第 6 章会这么做），
 > 确认数学对了，再翻译成 Triton。这样 bug 只会出在"Triton 用法"，不会出在"数学"。
@@ -430,6 +436,7 @@ Q,K,V\in\mathbb{R}^{N\times d},\ O\in\mathbb{R}^{N\times d}
 $$
 
 三个步骤：
+
 1. $S = QK^\top/\sqrt d$：$(N,N)$，两个矩阵乘里的第一个；
 2. $P = \mathrm{softmax}(S)$ 按行；
 3. $O = PV$：第二个矩阵乘。
@@ -472,11 +479,11 @@ def attn_v0(Q, K, V, Out, N, sm_scale,
 
 ### 5.3 为什么它是"错的方向"
 
-| 问题 | 后果 |
-|---|---|
-| `BLOCK_N` 必须 ≥ N | N=8192 时一个 block 要 8192 列，SRAM/UB 根本放不下 |
-| 中间结果 `qk`/`p` 是 `BM × BN` | 占满片上空间，块开不大，算力用不满 |
-| 没有复用 K/V | 每个 Q 块都要把整个 K、V 重新读一遍 |
+| 问题                                  | 后果                                               |
+| ------------------------------------- | -------------------------------------------------- |
+| `BLOCK_N` 必须 ≥ N                 | N=8192 时一个 block 要 8192 列，SRAM/UB 根本放不下 |
+| 中间结果 `qk`/`p` 是 `BM × BN` | 占满片上空间，块开不大，算力用不满                 |
+| 没有复用 K/V                          | 每个 Q 块都要把整个 K、V 重新读一遍                |
 
 但 v0 很有价值：**它把 attention 的数学完整地跑通了**，而且只有 30 行。
 后面所有的优化，都是"把 `BN` 从 N 缩小到 128，然后用循环 + 在线 softmax 补回来"。
@@ -513,19 +520,23 @@ $$
 现在来了新的一块（下标集合 $\mathcal{B}$）：
 
 **第一步，算新的最大值：**
+
 $$
 m_{\text{new}} = \max\left(m^{(j)},\ \max_{t\in\mathcal{B}} s_t\right)
 $$
 
 **第二步，算修正系数：**
+
 $$
 \alpha = e^{\,m^{(j)} - m_{\text{new}}} \le 1
 $$
 
 **第三步，把旧状态"换算"到新基准上，再加上新块：**
+
 $$
 \ell_{\text{new}} = \alpha\,\ell^{(j)} + \sum_{t\in\mathcal{B}} e^{s_t - m_{\text{new}}}
 $$
+
 $$
 a_{\text{new}} = \alpha\,a^{(j)} + \sum_{t\in\mathcal{B}} e^{s_t - m_{\text{new}}}\, v_t
 $$
@@ -538,11 +549,11 @@ $$
 
 设某行两块分数：第一块 $s = [1, 2]$，第二块 $s = [3]$。
 
-| 步骤 | $m$ | $\ell$ | $a$ |
-|---|---|---|---|
-| 初始 | $-\infty$ | 0 | 0 |
-| 第一块 | 2 | $e^{-1}+e^{0} = 1.368$ | $1.368\cdot\bar v_1$ |
-| 第二块：$m_{\text{new}}=3$ | 3 | $\alpha \cdot 1.368 + e^{0} = 0.503 + 1 = 1.503$ | ... |
+| 步骤                         | $m$       | $\ell$                                           | $a$                  |
+| ---------------------------- | ----------- | -------------------------------------------------- | ---------------------- |
+| 初始                         | $-\infty$ | 0                                                  | 0                      |
+| 第一块                       | 2           | $e^{-1}+e^{0} = 1.368$                           | $1.368\cdot\bar v_1$ |
+| 第二块：$m_{\text{new}}=3$ | 3           | $\alpha \cdot 1.368 + e^{0} = 0.503 + 1 = 1.503$ | ...                    |
 
 最终 $\ell = 1.503 = e^{1-3}+e^{2-3}+e^{3-3} = 0.135+0.368+1$ ✓。
 
@@ -661,6 +672,7 @@ tl.store(Out + ..., out.to(Out.dtype.element_ty), mask=offs_m[:, None] < N_CTX)
 两种写法：
 
 **A. 二维 grid**（最直观）：
+
 ```python
 grid = (num_m_blocks, B * H)
 pid_m = tl.program_id(0)
@@ -668,6 +680,7 @@ pid_bh = tl.program_id(1)
 ```
 
 **B. 一维 grid**（昇腾上更稳，见第 11 章）：
+
 ```python
 grid = (num_m_blocks * B * H,)
 pid = tl.program_id(0)
@@ -764,11 +777,11 @@ for bn in range(0, n_blocks):
 
 ### 9.1 三层验证
 
-| 层 | 做法 | 抓什么 bug |
-|---|---|---|
-| 1. 算法层 | NumPy 版 vs 朴素 PyTorch | 数学推导错误 |
-| 2. 数值层 | Triton vs 参考实现 `assert_close` | mask、stride、dtype |
-| 3. 语义层 | 因果性/边界测试 | "数值碰巧接近但逻辑错了" |
+| 层        | 做法                                | 抓什么 bug               |
+| --------- | ----------------------------------- | ------------------------ |
+| 1. 算法层 | NumPy 版 vs 朴素 PyTorch            | 数学推导错误             |
+| 2. 数值层 | Triton vs 参考实现 `assert_close` | mask、stride、dtype      |
+| 3. 语义层 | 因果性/边界测试                     | "数值碰巧接近但逻辑错了" |
 
 ### 9.2 参考实现（第 1 层）
 
@@ -788,26 +801,26 @@ def attention_ref(q, k, v, causal=False):
 
 ### 9.3 容差怎么选
 
-| dtype | atol | rtol | 说明 |
-|---|---|---|---|
-| fp32 | 1e-4 | 1e-4 | 只差浮点舍入 |
-| fp16 | 1e-2 | 1e-2 | 10 位尾数，attention 的输出对误差不敏感 |
-| bf16 | 2e-2 | 2e-2 | 8 位尾数 |
+| dtype | atol | rtol | 说明                                    |
+| ----- | ---- | ---- | --------------------------------------- |
+| fp32  | 1e-4 | 1e-4 | 只差浮点舍入                            |
+| fp16  | 1e-2 | 1e-2 | 10 位尾数，attention 的输出对误差不敏感 |
+| bf16  | 2e-2 | 2e-2 | 8 位尾数                                |
 
 > 容差不是越严越好。fp16 的 attention 输出量级在 $[-1,1]$ 附近，
 > 1e-2 的绝对误差已经能抓出真 bug（真 bug 通常是 1e-1 量级或整行错位）。
 
 ### 9.4 必测的边界用例
 
-| 用例 | 为什么 |
-|---|---|
-| `N = 1` | 循环只有一次迭代 |
-| `N = BLOCK_N`（整除） | 走快路径，没有 mask |
-| `N = BLOCK_N - 1` / `+ 1` | 走 mask 路径，最容易错 |
-| `causal=True` | 三角 mask 的边界 |
-| 输入全 0 | `qk` 全 0，`m_i=0`，检查 `l_i` 是否 = N |
-| 输入放大 20 倍 | 检查数值稳定（不 nan/不溢出） |
-| 不同 `BLOCK_M/BLOCK_N` | 结果必须与块大小无关 |
+| 用例                          | 为什么                                        |
+| ----------------------------- | --------------------------------------------- |
+| `N = 1`                     | 循环只有一次迭代                              |
+| `N = BLOCK_N`（整除）       | 走快路径，没有 mask                           |
+| `N = BLOCK_N - 1` / `+ 1` | 走 mask 路径，最容易错                        |
+| `causal=True`               | 三角 mask 的边界                              |
+| 输入全 0                      | `qk` 全 0，`m_i=0`，检查 `l_i` 是否 = N |
+| 输入放大 20 倍                | 检查数值稳定（不 nan/不溢出）                 |
+| 不同 `BLOCK_M/BLOCK_N`      | 结果必须与块大小无关                          |
 
 ### 9.5 lse 是很好的诊断信号
 
@@ -834,19 +847,19 @@ TFLOPS = 4 * B * H * N * N * D / 时间
 
 ### 10.2 块大小的权衡
 
-| 更大的 BLOCK_M | 更大的 BLOCK_N |
-|---|---|
-| 每个 program 干更多活，Q 复用更好 | 循环次数更少，K/V 加载更少 |
-| 片上占用更大（Q + acc 都变大） | 片上占用更大（K/V/qk 变大） |
-| 尾块浪费可能更多 | 尾块浪费可能更多 |
+| 更大的 BLOCK_M                    | 更大的 BLOCK_N              |
+| --------------------------------- | --------------------------- |
+| 每个 program 干更多活，Q 复用更好 | 循环次数更少，K/V 加载更少  |
+| 片上占用更大（Q + acc 都变大）    | 片上占用更大（K/V/qk 变大） |
+| 尾块浪费可能更多                  | 尾块浪费可能更多            |
 
 经验起点：
 
-| HEAD_DIM | 常用 (BLOCK_M, BLOCK_N) |
-|---|---|
-| 32 / 64 | (128, 64)、(64, 128) |
-| 128 | (64, 64)、(128, 64) |
-| 256 | (32, 64)、(64, 64) —— acc 就是 128KB，必须小 |
+| HEAD_DIM | 常用 (BLOCK_M, BLOCK_N)                        |
+| -------- | ---------------------------------------------- |
+| 32 / 64  | (128, 64)、(64, 128)                           |
+| 128      | (64, 64)、(128, 64)                            |
+| 256      | (32, 64)、(64, 64) —— acc 就是 128KB，必须小 |
 
 ### 10.3 `num_warps` / `num_stages`
 
@@ -869,6 +882,7 @@ TFLOPS = 4 * B * H * N * N * D / 时间
 def kernel(..., BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr):
     ...
 ```
+
 第一次调用会把所有配置跑一遍（很慢），结果按 `key` 缓存。**生产环境建议离线搜好写死。**
 
 ### 10.5 测量方法（别被骗）
@@ -888,15 +902,15 @@ ms = (time.perf_counter() - t0) / 50 * 1e3
 
 ### 10.6 还能快在哪（进阶）
 
-| 优化 | 收益 | 难度 |
-|---|---|---|
-| 因果跳过右侧块（第 8 章） | ~2×（因果场景） | 低 |
-| 去掉 off-band 的 mask（拆两段循环） | 5–10% | 低 |
-| `tl.exp2` 代替 `tl.exp` | 1–3% | 低 |
-| 用 `tl.load(..., cache_modifier=".cg")` | 视情况 | 中 |
-| persistent kernel（固定 program 数循环取任务） | 调度开销降低 | 中 |
-| 融合反向传播 / 分块 softmax 的 epilogue | 大 | 高 |
-| TMA / descriptor（Hopper 及以上） | 大 | 高 |
+| 优化                                           | 收益             | 难度 |
+| ---------------------------------------------- | ---------------- | ---- |
+| 因果跳过右侧块（第 8 章）                      | ~2×（因果场景） | 低   |
+| 去掉 off-band 的 mask（拆两段循环）            | 5–10%           | 低   |
+| `tl.exp2` 代替 `tl.exp`                    | 1–3%            | 低   |
+| 用 `tl.load(..., cache_modifier=".cg")`      | 视情况           | 中   |
+| persistent kernel（固定 program 数循环取任务） | 调度开销降低     | 中   |
+| 融合反向传播 / 分块 softmax 的 epilogue        | 大               | 高   |
+| TMA / descriptor（Hopper 及以上）              | 大               | 高   |
 
 ### 10.7 练习
 
@@ -925,12 +939,12 @@ Ascend AI Core（Cube 做矩阵乘，Vector 做逐元素）
 
 版本必须**严格配对**：
 
-| 组件 | 说明 |
-|---|---|
-| CANN | 提供 `set_env.sh`，不 source 会报 `No module named 'acl'` |
-| torch | 与 torch_npu 同版本（torch_npu 的元数据写死了，如 `torch==2.14.0.*`） |
-| torch_npu | 提供 `torch.device("npu")` |
-| triton-ascend | 提供 `triton` 包；**不要**再装 PyPI 的 `triton`，会互相覆盖 |
+| 组件          | 说明                                                                    |
+| ------------- | ----------------------------------------------------------------------- |
+| CANN          | 提供 `set_env.sh`，不 source 会报 `No module named 'acl'`           |
+| torch         | 与 torch_npu 同版本（torch_npu 的元数据写死了，如 `torch==2.14.0.*`） |
+| torch_npu     | 提供 `torch.device("npu")`                                            |
+| triton-ascend | 提供 `triton` 包；**不要**再装 PyPI 的 `triton`，会互相覆盖   |
 
 自检：
 
@@ -985,15 +999,15 @@ def kernel(...):
 
 ### 11.4 报错对照表
 
-| 报错 | 原因 | 处理 |
-|---|---|---|
-| `ModuleNotFoundError: No module named 'acl'` | 没 source CANN | `source $ASCEND_HOME_PATH/set_env.sh` |
-| `libascendcl.so: cannot open shared object` | `LD_LIBRARY_PATH` | 同上 |
-| `coreDim=... can't be greater than UINT16_MAX` | program 太多 | 加大 BLOCK / 开 `TRITON_ALL_BLOCKS_PARALLEL` |
-| `ub overflow, requires ...` | 片上装不下 | 减小 BLOCK |
-| `IR转换失败` / `unsupported op` | 用了没实现的 API | 换等价写法（本教材只用基础算子） |
-| 结果 nan | 用了 `-inf` | 换 `-1e6` |
-| 首次运行几十秒 | 编译 | 正常，设 `TRITON_CACHE_DIR` |
+| 报错                                             | 原因                | 处理                                           |
+| ------------------------------------------------ | ------------------- | ---------------------------------------------- |
+| `ModuleNotFoundError: No module named 'acl'`   | 没 source CANN      | `source $ASCEND_HOME_PATH/set_env.sh`        |
+| `libascendcl.so: cannot open shared object`    | `LD_LIBRARY_PATH` | 同上                                           |
+| `coreDim=... can't be greater than UINT16_MAX` | program 太多        | 加大 BLOCK / 开 `TRITON_ALL_BLOCKS_PARALLEL` |
+| `ub overflow, requires ...`                    | 片上装不下          | 减小 BLOCK                                     |
+| `IR转换失败` / `unsupported op`              | 用了没实现的 API    | 换等价写法（本教材只用基础算子）               |
+| 结果 nan                                         | 用了 `-inf`       | 换 `-1e6`                                    |
+| 首次运行几十秒                                   | 编译                | 正常，设 `TRITON_CACHE_DIR`                  |
 
 ### 11.5 调试
 
@@ -1034,6 +1048,7 @@ def kernel(...):
 ### 13.1 自测题（30 题，答案要点在括号里）
 
 **基础**
+
 1. `tl.arange(0, 100)` 为什么不行？（只接受 2 的幂）
 2. `tl.load` 的 `other` 参数作用？（mask 为 False 时的填充值）
 3. `tl.max(x, 1)` 对 shape `(M, N)` 的结果 shape？（`(M,)`）
@@ -1086,17 +1101,17 @@ def kernel(...):
 
 ### 13.3 术语表
 
-| 术语 | 含义 |
-|---|---|
-| tile / block | 一次运算处理的一小块张量（片上） |
-| program (instance) | 一个 kernel 的并行执行单元，对应一个 tile 任务 |
-| grid | program 的总数/排布 |
-| SRAM / UB | 片上高速缓存（GPU 叫 shared memory/SRAM，昇腾叫 UB） |
-| HBM | 片外显存，带宽高但延迟大 |
-| Cube / Tensor Core | 矩阵乘专用单元 |
-| 在线 softmax | 分块计算时维护 running max/sum 的算法 |
-| 算术强度 | FLOPs / Bytes，判断 compute-bound 还是 memory-bound |
-| lse | log-sum-exp，softmax 的归一化常数（取 log） |
+| 术语               | 含义                                                 |
+| ------------------ | ---------------------------------------------------- |
+| tile / block       | 一次运算处理的一小块张量（片上）                     |
+| program (instance) | 一个 kernel 的并行执行单元，对应一个 tile 任务       |
+| grid               | program 的总数/排布                                  |
+| SRAM / UB          | 片上高速缓存（GPU 叫 shared memory/SRAM，昇腾叫 UB） |
+| HBM                | 片外显存，带宽高但延迟大                             |
+| Cube / Tensor Core | 矩阵乘专用单元                                       |
+| 在线 softmax       | 分块计算时维护 running max/sum 的算法                |
+| 算术强度           | FLOPs / Bytes，判断 compute-bound 还是 memory-bound  |
+| lse                | log-sum-exp，softmax 的归一化常数（取 log）          |
 
 ### 13.4 参考资料
 

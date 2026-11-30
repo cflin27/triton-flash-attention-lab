@@ -53,7 +53,7 @@ def masked_softmax(x: torch.Tensor, lens: torch.Tensor) -> torch.Tensor:
 def causal_sum_kernel(x_ptr, out_ptr, N: tl.constexpr):
     row = tl.program_id(0)
     cols = tl.arange(0, N)
-    causal = cols[None, :] <= row  # 下三角
+    causal = cols <= row                             # 下三角（一维 mask）
     x = tl.load(x_ptr + row * N + cols, mask=causal, other=0.0)
     tl.store(out_ptr + row, tl.sum(x, 0))
 
