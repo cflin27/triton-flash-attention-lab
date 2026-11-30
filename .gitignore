@@ -17,3 +17,6 @@ triton_cache/
 # 生成的图表
 docs/figs/*.png
 !docs/figs/.gitkeep
+
+# 远程机器配置（含密码，不要提交）
+.remote.env

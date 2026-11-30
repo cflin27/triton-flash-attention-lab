@@ -83,6 +83,10 @@ $ make test
 **推荐：容器里跑**（机器上已有 Ascend 镜像，自带对齐好的 torch/torch_npu/triton）：
 
 ```bash
+# 最省事：在本地 Mac 上直接跑（自动打包 → 上传 → 容器内执行）
+bash scripts/remote.sh python3 lessons/01_kernel_basics/example.py
+
+# 或者在远程机器上起容器
 bash scripts/run_in_container.sh                              # 起容器 fa-learn
 bash scripts/run_in_container.sh python3 lessons/run_all.py --sol
 bash scripts/run_in_container.sh python3 -m pytest tests/ -q

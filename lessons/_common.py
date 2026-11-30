@@ -45,10 +45,17 @@ def require_triton() -> None:
     if HAS_TRITON:
         return
     print("=" * 60)
-    print("这台机器没有 triton（macOS 官方不提供轮子）。")
-    print("本课需要到 NPU/CUDA 机器上跑：")
-    print("    source scripts/npu_env.sh")
-    print("    python lessons/xx_xxx/exercise.py")
+    print("这台机器没有 triton（macOS 官方不提供轮子）。三种跑法：")
+    print()
+    print("  1) 本地一条命令送到远程 NPU（推荐，会自动同步代码）：")
+    print("       bash scripts/remote.sh python3 lessons/xx_xxx/exercise.py")
+    print()
+    print("  2) 登录远程机器上跑：")
+    print("       source scripts/npu_env.sh")
+    print("       python lessons/xx_xxx/exercise.py")
+    print()
+    print("  3) 第 07 课的 NumPy 版不依赖 triton，可以直接在本机跑：")
+    print("       python lessons/07_online_softmax/example.py")
     print("=" * 60)
     raise SystemExit(0)
 

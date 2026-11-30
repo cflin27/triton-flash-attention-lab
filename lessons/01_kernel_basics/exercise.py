@@ -37,6 +37,7 @@ def fill_kernel(out_ptr, value, n_elements, BLOCK: tl.constexpr):
     offs = pid * BLOCK + tl.arange(0, BLOCK)
     mask = offs < n_elements
     # TODO: 把 value 写进 out_ptr + offs（记得 mask）
+    tl.store(out_ptr+offs,)
     raise NotImplementedError("补完 fill_kernel")
 
 

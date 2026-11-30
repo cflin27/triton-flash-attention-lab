@@ -61,7 +61,10 @@ python scripts/check_env.py
 **远程 NPU 服务器**（昇腾 910B/950 + CANN）：
 
 ```bash
-# 推荐：在 Ascend 容器里跑（镜像自带对齐好的 torch/torch_npu/triton）
+# 最省事：在本地 Mac 上一条命令，自动同步到远程 NPU 容器执行
+bash scripts/remote.sh python3 lessons/01_kernel_basics/example.py
+
+# 或者在远程机器上起容器（镜像自带对齐好的 torch/torch_npu/triton）
 bash scripts/run_in_container.sh python3 lessons/run_all.py
 
 # 或裸机（自己装好 torch_npu + triton-ascend）
@@ -73,7 +76,7 @@ pytest tests/test_triton_fa.py -v # 参考答案的正确性
 python scripts/bench.py --causal  # 性能
 ```
 
-练习时在 `playground/` 下建文件，用同样的 `source scripts/npu_env.sh` 环境跑。
+练习时在 `playground/` 下建文件，用 `bash scripts/remote.sh python3 playground/xxx.py` 直接在本地跑远程。
 
 ### 0.4 学习法：**读 → 抄 → 改 → 测**
 
@@ -151,9 +154,9 @@ LLVM IR  ──►  PTX / SASS    （NVIDIA）
 
 ### 1.5 本章自测
 
-1. 一个 grid 为 `(4, 3)` 的 kernel 会启动多少个 program？每个 program 怎么知道自己是哪个？
-2. 为什么 Triton 里没有 `__syncthreads()`？
-3. 你的 tile 大小从 64 改到 256，最可能先撞上什么限制？
+1. 一个 grid 为 `(4, 3)` 的 kernel 会启动多少个 program？每个 program 怎么知道自己是哪个？12; 通过tl.program_id
+2. 为什么 Triton 里没有 `__syncthreads()`？基于一个block而非thread
+3. 你的 tile 大小从 64 改到 256，最可能先撞上什么限制？ubo
 
 ---
 

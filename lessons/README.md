@@ -17,7 +17,10 @@ lessons/01_kernel_basics/
 ```
 
 ```bash
-# 有 Ascend 容器镜像的机器（推荐，见 scripts/run_in_container.sh）：
+# 本机（macOS）——一条命令自动同步到远程 NPU 容器执行（推荐）
+bash scripts/remote.sh python3 lessons/01_kernel_basics/example.py
+
+# 或者在 NPU 机器上，用容器：
 bash scripts/run_in_container.sh python3 lessons/run_all.py
 
 # 裸机（自己装好 torch_npu + triton-ascend）：

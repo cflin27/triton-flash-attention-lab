@@ -1,7 +1,12 @@
 VENV ?= .venv
 PY   := $(VENV)/bin/python
 
-.PHONY: help venv install test test-triton check-env smoke bench fmt lint clean
+.PHONY: help venv install test test-triton check-env smoke bench fmt lint clean remote
+
+# 例：make remote CMD="python3 lessons/01_kernel_basics/example.py"
+remote:
+	@test -n "$(CMD)" || (echo '用法：make remote CMD="python3 lessons/xxx.py"'; exit 1)
+	bash scripts/remote.sh $(CMD)
 
 help:
 	@echo "make venv       创建 .venv (python3.11)"
@@ -12,6 +17,7 @@ help:
 	@echo "make smoke      最小 Triton 向量加（NPU 上第一件事）"
 	@echo "make bench      性能对比"
 	@echo "make fmt        格式化"
+	@echo "make remote     CMD=\"...\" 在远程 NPU 容器里执行"
 
 venv:
 	uv venv --python 3.11 $(VENV)
