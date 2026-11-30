@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+.ipynb_checkpoints/
+
+# Triton / NPU 编译缓存
+triton_cache/
+~/.triton/
+*.log
+*.json.gz
+
+# 生成的图表
+docs/figs/*.png
+!docs/figs/.gitkeep

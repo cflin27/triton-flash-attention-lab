@@ -1,0 +1,34 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "flash-attn-lab"
+version = "0.1.0"
+description = "Learning FlashAttention with OpenAI Triton, running on Ascend NPU"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.24", "torch>=2.4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4", "matplotlib>=3.8"]
+# 只在远程 NPU 机器上装：uv pip install -e ".[npu]"
+npu = ["torch-npu==2.14.0", "triton-ascend==3.2.0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/flash_attn_lab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+  "triton: 需要 triton 包（本地 macOS 会 skip）",
+  "accel: 需要 NPU/CUDA 设备",
+]
+
+[tool.ruff]
+line-length = 110
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
