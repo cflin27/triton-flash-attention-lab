@@ -1,5 +1,8 @@
 # 手写 FlashAttention：Triton → 昇腾 NPU
 
+> An interactive lab for learning Triton by hand-writing FlashAttention —
+> a 1100-line tutorial, 8 hands-on lessons, and a kernel verified on Ascend 950 NPU.
+
 > 📘 **教材在 [TUTORIAL.md](TUTORIAL.md)** —— 从 Triton 心智模型讲到能自己手写出 FlashAttention 前向 kernel。
 > 🧪 **练习册在 [lessons/](lessons/)** —— 8 课，每课「讲解 + 例题 + 带 TODO 的练习 + 自测」，Mac 上也能跑第 07 课的 NumPy 版。
 > `src/` 下的代码是**参考答案**，不是给你抄的：请先在 `lessons/` 和 [`playground/`](playground/) 里自己写。

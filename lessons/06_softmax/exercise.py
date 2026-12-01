@@ -36,12 +36,24 @@ def softmax_chunked_kernel(x_ptr, out_ptr, N, BLOCK: tl.constexpr):
 
     # TODO: pass 1 —— 扫所有块，求 m
     # m = ...
-
+    m = float("-inf")
+    for n0 in range(0,N,BLOCK):
+        x0 = tl.load(base+n0+cols,mask=n0+cols<N,other=float("-inf"))
+        m=max(m,tl.max(x0,0))
+    m=tl.where(m==float("-inf"),0.0,m)
     # TODO: pass 2 —— 再扫一遍，求 s
     # s = ...
+    s=0.0
+    for n0 in range(0,N,BLOCK):
+        x0 = tl.load(base+n0+cols,mask=n0+cols<N,other=float("-inf"))
+        s+=tl.sum(tl.exp(x0-m),0)
+    s=tl.where(s!=0,s,1.0)
 
     # TODO: pass 3 —— 再扫一遍，写 exp(x - m) / s
-    raise NotImplementedError("补完 softmax_chunked_kernel")
+    for n0 in range(0,N,BLOCK):
+        x0 = tl.load(base+n0+cols,mask=n0+cols<N,other=float("-inf"))
+        tl.store(out_base+n0+cols,tl.exp(x0-m)/s,mask=n0+cols<N)
+
 
 
 def softmax_chunked(x: torch.Tensor, block: int = 256) -> torch.Tensor:

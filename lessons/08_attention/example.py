@@ -54,7 +54,7 @@ def attn_v0_kernel(
     if CAUSAL:
         qk = tl.where(offs_m[:, None] >= offs_n[None, :], qk, -1.0e6)
 
-    p = tl.exp(qk - tl.max(qk, 1)[:, None])
+    p = tl.exp(qk - tl.max(qk, 1)[:, None])# (BM, BN)
     p = tl.where(col_ok, p, 0.0)
     acc = tl.dot(p.to(v.dtype), v)  # (BM, D)
     out = acc / tl.sum(p, 1)[:, None]

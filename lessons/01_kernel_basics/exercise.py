@@ -37,7 +37,8 @@ def fill_kernel(out_ptr, value, n_elements, BLOCK: tl.constexpr):
     offs = pid * BLOCK + tl.arange(0, BLOCK)
     mask = offs < n_elements
     # TODO: 把 value 写进 out_ptr + offs（记得 mask）
-    tl.store(out_ptr+offs,)
+    tl.store(out_ptr+offs,value,mask=mask)
+    return
     raise NotImplementedError("补完 fill_kernel")
 
 
@@ -57,6 +58,9 @@ def scale_kernel(x_ptr, a, n_elements, BLOCK: tl.constexpr):
     offs = pid * BLOCK + tl.arange(0, BLOCK)
     mask = offs < n_elements
     # TODO: 读出 x，乘 a，再写回同一个位置
+    x=tl.load(x_ptr+offs,mask=mask,other=0.0)
+    tl.store(x_ptr+offs,a*x,mask=mask)
+    return
     raise NotImplementedError("补完 scale_kernel")
 
 
@@ -75,11 +79,19 @@ def add_kernel(x_ptr, y_ptr, out_ptr, n_elements, BLOCK: tl.constexpr):
     offs = pid * BLOCK + tl.arange(0, BLOCK)
     mask = offs < n_elements
     # TODO: 读 x、y，相加，写 out
+    x=tl.load(x_ptr+offs,mask=mask,other=0.0)
+    y=tl.load(y_ptr+offs,mask=mask,other=0.0)
+    tl.store(out_ptr+offs,x+y,mask=mask)
+    return
     raise NotImplementedError("补完 add_kernel")
 
 
 def add_vectors(x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
     # TODO: 分配 out、算 grid、启动 kernel、返回 out
+    out = torch.empty_like(x)
+    n = x.numel()
+    add_kernel[(triton.cdiv(n,BLOCK),)](x,y,out,n,BLOCK)
+    return out
     raise NotImplementedError("补完 add_vectors")
 
 

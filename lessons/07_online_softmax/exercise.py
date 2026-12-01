@@ -41,7 +41,10 @@ def online_softmax_kernel(x_ptr, out_ptr, N, BLOCK: tl.constexpr):
         #   m_new = max(m, 本块最大值)
         #   l = l * exp(m - m_new) + sum(exp(x - m_new))
         #   m = m_new
-        raise NotImplementedError("补完在线更新的三行")
+        m_new = max(m,tl.max(x,0))
+        alpha = tl.exp(m-m_new)
+        l = l*alpha + tl.sum(tl.exp(x-m_new),0)
+        m = m_new
 
     # 保护：整行 -inf / 分母为 0
     m = tl.where(m == float("-inf"), 0.0, m)
@@ -52,7 +55,7 @@ def online_softmax_kernel(x_ptr, out_ptr, N, BLOCK: tl.constexpr):
         idx = start + cols
         x = tl.load(base + idx, mask=idx < N, other=float("-inf"))
         # TODO: 写 exp(x - m) / l
-        raise NotImplementedError("补完写回")
+        tl.store(out_base+idx,tl.exp(x-m)/l,mask=idx<N)
 
 
 def online_softmax(x: torch.Tensor, block: int = 256) -> torch.Tensor:

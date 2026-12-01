@@ -40,10 +40,13 @@ def matmul_kernel(
         #   2) 加载 a: (BLOCK_M, BLOCK_K)，行越界用 offs_m < M，K 越界用 k_idx < K
         #   3) 加载 b: (BLOCK_K, BLOCK_N)，K 越界 + 列越界
         #   4) acc = tl.dot(a, b, acc)
-        raise NotImplementedError("补完 matmul_kernel 循环体")
+        k_idx = k0+offs_k#(BK,)
+        a=tl.load(a_ptr+offs_m[:,None]*K+k_idx[None,:],mask=(offs_m[:,None]<M) & (k_idx[None,:]<K),other=0.0)#(BM,BK)
+        b=tl.load(b_ptr+k_idx[:,None]*N+offs_n[None,:],mask=(k_idx[:,None]<K) & (offs_n[None,:]<N),other=0.0)#(BK,BN)
+        acc=tl.dot(a,b,acc)#(BM,BN)
 
     # TODO: 写回 c（记得 .to(c_ptr.dtype.element_ty) 和 mask）
-    raise NotImplementedError("补完 matmul_kernel 写回")
+    tl.store(c_ptr+offs_m[:,None]*N+offs_n[None,:],acc.to(c_ptr.dtype.element_ty),mask=(offs_m[:,None]<M) & (offs_n[None,:]<N))#[BM,BN]
 
 
 def matmul(a: torch.Tensor, b: torch.Tensor, bm: int = 64, bn: int = 64, bk: int = 32) -> torch.Tensor:
@@ -71,7 +74,27 @@ def matmul_bias_kernel(
 ):
     # 提示：和上面几乎一样，只是写回前 acc += bias[None, :]
     #       bias 长度为 N，要用 offs_n < N 做 mask
-    raise NotImplementedError("补完 matmul_bias_kernel")
+    pid_m = tl.program_id(0)
+    pid_n = tl.program_id(1)
+    offs_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)
+    offs_n = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
+    offs_k = tl.arange(0, BLOCK_K)
+
+    acc = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float32)
+    for k0 in range(0, K, BLOCK_K):
+        # TODO:
+        #   1) 算 k_idx = k0 + offs_k
+        #   2) 加载 a: (BLOCK_M, BLOCK_K)，行越界用 offs_m < M，K 越界用 k_idx < K
+        #   3) 加载 b: (BLOCK_K, BLOCK_N)，K 越界 + 列越界
+        #   4) acc = tl.dot(a, b, acc)
+        k_idx = k0+offs_k#(BK,)
+        a=tl.load(a_ptr+offs_m[:,None]*K+k_idx[None,:],mask=(offs_m[:,None]<M) & (k_idx[None,:]<K),other=0.0)#(BM,BK)
+        b=tl.load(b_ptr+k_idx[:,None]*N+offs_n[None,:],mask=(k_idx[:,None]<K) & (offs_n[None,:]<N),other=0.0)#(BK,BN)
+        acc=tl.dot(a,b,acc)#(BM,BN)
+    bias=tl.load(bias_ptr+offs_n,mask=offs_n<N)#(BN,)
+    acc=acc+bias
+    # TODO: 写回 c（记得 .to(c_ptr.dtype.element_ty) 和 mask）
+    tl.store(c_ptr+offs_m[:,None]*N+offs_n[None,:],acc.to(c_ptr.dtype.element_ty),mask=(offs_m[:,None]<M) & (offs_n[None,:]<N))#[BM,BN]    
 
 
 def matmul_bias(a: torch.Tensor, b: torch.Tensor, bias: torch.Tensor) -> torch.Tensor:

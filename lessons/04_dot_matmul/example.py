@@ -39,12 +39,12 @@ def matmul_kernel(
             a_ptr + offs_m[:, None] * K + k_idx[None, :],
             mask=(offs_m[:, None] < M) & (k_idx[None, :] < K),
             other=0.0,
-        )
+        )# (BM,BK)
         b = tl.load(
             b_ptr + k_idx[:, None] * N + offs_n[None, :],
             mask=(k_idx[:, None] < K) & (offs_n[None, :] < N),
             other=0.0,
-        )
+        )# (BK,BN)
         acc = tl.dot(a, b, acc)  # 累加
 
     out_mask = (offs_m[:, None] < M) & (offs_n[None, :] < N)

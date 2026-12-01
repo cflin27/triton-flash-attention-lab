@@ -32,8 +32,11 @@ def add_bias_kernel(x_ptr, bias_ptr, out_ptr, M, N, BLOCK_M: tl.constexpr, BLOCK
     offs_n = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)  # (BLOCK_N,)
     mask = (offs_m[:, None] < M) & (offs_n[None, :] < N)  # (BM, BN)
 
-    x = tl.load(x_ptr + offs_m[:, None] * N + offs_n[None, :], mask=mask, other=0.0)
+    x = tl.load(x_ptr + offs_m[:, None] * N + offs_n[None, :], mask=mask, other=0.0)# MxN
     # TODO: 加载 bias（shape (BLOCK_N,)，mask 是 offs_n < N），加到 x 上，写回 out_ptr
+    bias=tl.load(bias_ptr+offs_n[None,:],mask=offs_n<N,other=0.0)# 1xN
+    tl.store(out_ptr+offs_m[:,None]*N+offs_n[None,:],x+bias,mask=mask)
+    return
     raise NotImplementedError("补完 add_bias_kernel")
 
 
@@ -53,8 +56,12 @@ def affine_kernel(x_ptr, gamma_ptr, beta_ptr, out_ptr, M, N, BLOCK_M: tl.constex
     offs_n = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
     mask = (offs_m[:, None] < M) & (offs_n[None, :] < N)
 
-    x = tl.load(x_ptr + offs_m[:, None] * N + offs_n[None, :], mask=mask, other=0.0)
+    x = tl.load(x_ptr + offs_m[:, None] * N + offs_n[None, :], mask=mask, other=0.0)# MxN
     # TODO: 加载 gamma 和 beta（都是 (BLOCK_N,)），做 y = x * gamma + beta，写回
+    gamma = tl.load(gamma_ptr+offs_n,mask=offs_n<N,other=0.0)# (N,)
+    beta = tl.load(beta_ptr+offs_n,mask=offs_n<N,other=0.0)# (N,)
+    tl.store(out_ptr+ offs_m[:, None] * N + offs_n[None, :],x*gamma[None,:]+beta[None,:],mask=mask)
+    return
     raise NotImplementedError("补完 affine_kernel")
 
 

@@ -55,14 +55,25 @@ def matmul_even_kernel(
 
         # TODO: EVEN_M and EVEN_K 时用无 mask 的 tl.load，否则用完整 mask
         # a = ...
+        if EVEN_M and EVEN_K:
+            a=tl.load(a_ptrs)
+        else:
+            a=tl.load(a_ptrs,mask=(offs_m[:,None]<M)&(k_idx[None,:]<K),other=0.0)
 
         # TODO: EVEN_K and EVEN_N 时用无 mask 的 tl.load，否则用完整 mask
         # b = ...
+        if EVEN_K and EVEN_N:
+            b=tl.load(b_ptrs)
+        else:
+            b=tl.load(b_ptrs,mask=(k_idx[:,None]<K)&(offs_n[None,:]<N),other=0.0)
 
         acc = tl.dot(a, b, acc)
 
     # TODO: EVEN_M and EVEN_N 时无 mask 写回，否则带 mask
-    raise NotImplementedError("补完 matmul_even_kernel")
+    if EVEN_M and EVEN_N:
+        tl.store(c_ptr+offs_m[:,None]*N+offs_n[None,:],acc.to(c_ptr.dtype.element_ty))
+    else:
+        tl.store(c_ptr+offs_m[:,None]*N+offs_n[None,:],acc.to(c_ptr.dtype.element_ty),mask=(offs_m[:,None]<M)&(offs_n[None,:]<N))
 
 
 def matmul_even(

@@ -64,11 +64,19 @@ def fa_kernel(
     # q_ptrs = Q + pid_bh * stride_qbh + offs_m[:, None] * stride_qm + offs_d[None, :] * stride_qd
     # EVEN_M 时可以不传 mask，否则 mask=offs_m[:, None] < N_CTX
     # q = ...
+    if EVEN_M:
+        q=tl.load(Q+pid_bh*stride_qbh+offs_m[:,None]*stride_qm+offs_d[None,:]*stride_qd)
+    else:
+        q=tl.load(Q+pid_bh*stride_qbh+offs_m[:,None]*stride_qm+offs_d[None,:]*stride_qd,mask=offs_m[:,None]<N_CTX) # (BM,D)
+
 
     # ---- TODO 2：初始化在线 softmax 状态 ----
     # m_i = 全 -inf 的 (BLOCK_M,) fp32
     # l_i = 全 0 的 (BLOCK_M,) fp32
     # acc = 全 0 的 (BLOCK_M, HEAD_DIM) fp32
+    m_i = tl.zeros([BLOCK_M],dtype=tl.float32)-float("inf")
+    l_i = tl.zeros([BLOCK_M],dtype=tl.float32)
+    acc = tl.zeros([BLOCK_M,HEAD_DIM],dtype=tl.float32)
 
     # 循环上界：因果时只扫到「本 Q 块对角线所在块」
     total_blocks = tl.cdiv(N_CTX, BLOCK_N)
@@ -87,7 +95,12 @@ def fa_kernel(
         # ---- TODO 3：加载 K 块、V 块（BLOCK_N, HEAD_DIM）----
         # 越界列 mask：n_offs[:, None] < N_CTX（EVEN_N 时可省）
         # k = ...; v = ...
-
+        if EVEN_N:
+            k = tl.load(k_base+n_offs[:,None]*stride_kn+offs_d[None,:]*stride_kd)
+            v = tl.load(v_base+n_offs[:,None]*stride_vn+offs_d[None,:]*stride_vd)
+        else:
+            k = tl.load(k_base+n_offs[:,None]*stride_kn+offs_d[None,:]*stride_kd,mask=n_offs[:,None]<N_CTX,other=0.0) # (BN, D)
+            v = tl.load(v_base+n_offs[:,None]*stride_vn+offs_d[None,:]*stride_vd,mask=n_offs[:,None]<N_CTX,other=0.0) # (BN, D)
         # ---- TODO 4：qk -> mask -> 在线 softmax -> 累加 ----
         # qk = tl.dot(q, tl.trans(k)) * sm_scale
         # 因果 mask：qk = tl.where(offs_m[:, None] >= n_offs[None, :], qk, -1.0e6)
@@ -100,12 +113,26 @@ def fa_kernel(
         # acc = acc * alpha[:, None]
         # acc = tl.dot(p.to(v.dtype), v, acc)
         # m_i = m_ij
-        raise NotImplementedError("补完循环体（TODO 3 + TODO 4）")
+        qk = tl.dot(q,tl.trans(k))*sm_scale # (BM,BN)
+        if CAUSAL:
+            qk = tl.where(offs_m[:,None]>=n_offs[None,:],qk,-1.0e6)
+        if not EVEN_N:
+            qk = tl.where(n_offs<N_CTX,qk,-1.0e6)
+        m_ij=tl.maximum(m_i,tl.max(qk,1)) # (BM,)
+        p=tl.exp(qk-m_ij[:,None])# (BM,BN)
+        alpha=tl.where(m_i!=float("-inf"),tl.exp(m_i-m_ij),0.0)
+        l_i=l_i*alpha+tl.sum(p,1)
+        acc=acc*alpha[:,None]+tl.dot(p.to(v.dtype),v)
+        m_i=m_ij
 
     # ---- TODO 5：归一化 + 写回 ----
     # out = acc / l_i[:, None]
     # tl.store(Out + ..., out.to(Out.dtype.element_ty), mask=offs_m[:, None] < N_CTX)
-    raise NotImplementedError("补完收尾（TODO 5）")
+    out = acc/l_i[:,None]# (BM,D)
+    if EVEN_M:
+        tl.store(Out+pid_bh[:,None]*stride_obh+offs_m[:,None]*stride_om+offs_d[None,:]*stride_od,out.to(Out.dtype.element_ty))
+    else:
+        tl.store(Out+pid_bh[:,None]*stride_obh+offs_m[:,None]*stride_om+offs_d[None,:]*stride_od,out.to(Out.dtype.element_ty),mask=offs_m[:,None]<N_CTX)
 
 
 def flash_attn(q, k, v, causal=False, block_m=64, block_n=64):

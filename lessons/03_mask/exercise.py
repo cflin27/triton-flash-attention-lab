@@ -39,6 +39,15 @@ def masked_softmax_kernel(x_ptr, lens_ptr, out_ptr, N: tl.constexpr, BLOCK_N: tl
     #   2) 减行最大值、exp、把无效位置清零
     #   3) 求分母，加保护（分母为 0 时用 1.0），再相除
     #   4) 写回 out（无效位置写 0）
+    x = tl.load(x_ptr+row*N+cols,mask=valid,other=-1.0e6)# (BN,)
+    mx = tl.max(x,0)
+    ex = tl.exp(x-mx)
+    ex=tl.where(valid,ex,0.0)
+    sum_of_ex=tl.sum(ex,0)
+    sum_of_ex=tl.where(sum_of_ex!=0,sum_of_ex,1)
+    ex = ex/sum_of_ex
+    tl.store(out_ptr+row*N+cols,ex,mask=store_mask)
+    return
     raise NotImplementedError("补完 masked_softmax_kernel")
 
 
